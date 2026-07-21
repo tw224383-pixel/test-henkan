@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>児童成績・評定管理システム</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- SheetJS -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <i class="ph-fill ph-student"></i>
+                <h2>テスト成績一発変換くん<br><small style="font-size: 0.8em; opacity: 0.8;">（黒田作成）</small></h2>
+            </div>
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-target="dashboard">
+                    <i class="ph ph-squares-four"></i> ダッシュボード
+                </button>
+                <button class="nav-item" data-target="roster">
+                    <i class="ph ph-users"></i> 名簿・データ管理
+                </button>
+                <button class="nav-item" data-target="tests">
+                    <i class="ph ph-exam"></i> テスト管理
+                </button>
+                <button class="nav-item" data-target="settings">
+                    <i class="ph ph-gear"></i> 評定・閾値設定
+                </button>
+            </nav>
+            <div class="sidebar-footer">
+                <button id="export-excel-btn" class="btn btn-primary btn-full">
+                    <i class="ph ph-download-simple"></i> 最終結果出力
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Header -->
+            <header class="top-header">
+                <h1 id="page-title">ダッシュボード</h1>
+                <div class="header-actions">
+                    <div class="user-profile">
+                        <div class="avatar"><i class="ph ph-user"></i></div>
+                        <span>先生</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Views -->
+            <div class="views-container">
+                <!-- Dashboard View -->
+                <section id="dashboard" class="view-section active">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-icon bg-blue"><i class="ph ph-users"></i></div>
+                            <div class="stat-info">
+                                <h3>登録児童数</h3>
+                                <p id="dash-student-count">0名</p>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon bg-green"><i class="ph ph-books"></i></div>
+                            <div class="stat-info">
+                                <h3>登録教科数</h3>
+                                <p id="dash-subject-count">0教科</p>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon bg-purple"><i class="ph ph-exam"></i></div>
+                            <div class="stat-info">
+                                <h3>総テスト数</h3>
+                                <p id="dash-test-count">0回</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="card mt-4">
+                        <div class="card-header">
+                            <h2>利用手順</h2>
+                        </div>
+                        <div class="card-body">
+                            <ol class="steps-list">
+                                <li>「名簿・データ管理」から初期設定用CSVをダウンロードします。</li>
+                                <li>ダウンロードしたファイルに生徒名やテストの点数を入力して保存します。</li>
+                                <li>同じ画面からファイルをアップロードしてデータを読み込みます。</li>
+                                <li>「評定・閾値設定」から基準点を調整するか、人数指定で自動調整します。</li>
+                                <li>左下の「最終結果出力」ボタンから結果をダウンロードします。</li>
+                            </ol>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Roster & Data View -->
+                <section id="roster" class="view-section">
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h2>1. 入力用Excelテンプレートの作成</h2>
+                        </div>
+                        <div class="card-body setup-section">
+                            <p>クラスの人数と、入力したいテスト項目を指定して、テンプレート（Excelファイル）をダウンロードします。<br>
+                            <small class="text-muted">※ 常に「出席番号」「名前」「ふりがな」の列は含まれます。指定した教科ごとに別々のシートが作成されます。</small></p>
+                            
+                            <div class="input-group-inline mt-3">
+                                <label for="class-size">クラス人数:</label>
+                                <input type="number" id="class-size" min="1" max="50" value="35" class="form-control" style="width: 100px;">
+                            </div>
+
+                            <div class="csv-columns-builder mt-4 p-3" style="background-color: #F9FAFB; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+                                <h3 class="text-sm mb-2">追加するテスト項目 (任意)</h3>
+                                <div class="flex-gap mb-2" style="align-items: center; flex-wrap: wrap;">
+                                    <input type="text" id="tpl-subject" class="form-control" placeholder="教科 (例: 国語)" style="width: 120px;">
+                                    <input type="text" id="tpl-testname" class="form-control" placeholder="テスト名 (例: 1学期末)" style="width: 150px;">
+                                    <button id="add-tpl-col-btn" class="btn btn-outline btn-sm"><i class="ph ph-plus"></i> 追加</button>
+                                </div>
+                                <p class="text-xs text-muted mb-2">※ 追加すると、「教科_知識」および「教科_表現」の2つのシートに列が作成されます。</p>
+                                <div id="tpl-columns-list" class="flex-gap" style="flex-wrap: wrap; margin-top: 10px;">
+                                    <!-- 追加された列がバッジとして表示される -->
+                                </div>
+                            </div>
+
+                            <div class="mt-4">
+                                <button id="generate-excel-btn" class="btn btn-secondary">
+                                    <i class="ph ph-download-simple"></i> Excelテンプレートをダウンロード
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header flex-between">
+                            <div>
+                                <h2>2. 名簿・テスト成績データのアップロード</h2>
+                                <p class="text-muted text-sm">ダウンロードしたExcelテンプレートに点数を入力したもの、または既存のExcelファイルを読み込みます。</p>
+                            </div>
+                            <button id="download-sample-btn" class="btn btn-outline btn-sm">
+                                <i class="ph ph-download-simple"></i> サンプル用Excelをダウンロード
+                            </button>
+                        </div>
+                        <div class="card-body upload-section">
+                            <div class="drop-zone" id="drop-zone">
+                                <i class="ph ph-upload-simple"></i>
+                                <h3>ファイルを選択、またはドラッグ＆ドロップ</h3>
+                                <p>対応形式: .xlsx (※各シートが教科として認識されます)</p>
+                                <input type="file" id="file-upload" accept=".xlsx, .csv" hidden>
+                                <button class="btn btn-outline" onclick="document.getElementById('file-upload').click()">ファイルを選択</button>
+                            </div>
+                            
+                            <div class="data-preview mt-4" style="display: none;" id="data-preview-container">
+                                <div class="flex-between">
+                                    <h3>データプレビュー</h3>
+                                    <button id="clear-data-btn" class="btn btn-danger btn-sm">データをクリア</button>
+                                </div>
+                                <div class="table-responsive mt-2">
+                                    <table class="table" id="data-preview-table">
+                                        <thead></thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Tests Management View -->
+                <section id="tests" class="view-section">
+                    <div class="card h-100 flex-column">
+                        <div class="card-header flex-between">
+                            <h2>テスト成績・評定一覧</h2>
+                            <div class="filters flex-gap">
+                                <select id="subject-filter" class="form-control">
+                                    <option value="all">全教科</option>
+                                </select>
+                                <select id="test-filter" class="form-control" style="display: none;">
+                                    <option value="all">全テスト</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="card-body flex-grow overflow-auto p-0">
+                            <div class="table-responsive" style="height: 100%;">
+                                <table class="table sticky-header sticky-cols" id="test-scores-table">
+                                    <thead>
+                                        <!-- 動的生成 -->
+                                    </thead>
+                                    <tbody>
+                                        <!-- 動的生成 -->
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div id="no-test-data-msg" class="empty-state">
+                                <i class="ph ph-file-x"></i>
+                                <p>テストデータがありません。<br>データをアップロードしてください。</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Settings View -->
+                <section id="settings" class="view-section">
+                    <div class="settings-grid">
+                        <!-- Global Settings -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>基本設定</h2>
+                            </div>
+                            <div class="card-body">
+                                <div class="form-group">
+                                    <label>評定出力形式</label>
+                                    <div class="radio-group">
+                                        <label class="radio-label">
+                                            <input type="radio" name="eval-format" value="alphabet" checked> アルファベット (A/B/C)
+                                        </label>
+                                        <label class="radio-label">
+                                            <input type="radio" name="eval-format" value="numeric"> 数字 (3/2/1)
+                                        </label>
+                                    </div>
+                                </div>
+                                <hr>
+                                <h3>一括設定モード</h3>
+                                <p class="text-sm text-muted mb-2">全テストの基本閾値を一括で変更します。</p>
+                                <div class="threshold-inputs">
+                                    <div class="form-group-inline">
+                                        <label>A(3) の基準:</label>
+                                        <input type="number" id="global-a-threshold" class="form-control" value="90" min="0" max="100"> 点以上
+                                    </div>
+                                    <div class="form-group-inline mt-1">
+                                        <label>B(2) の基準:</label>
+                                        <input type="number" id="global-b-threshold" class="form-control" value="50" min="0" max="100"> 点以上
+                                    </div>
+                                    <button id="apply-global-btn" class="btn btn-secondary mt-3 w-100">一括適用</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Auto Adjust Settings -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>自動調整 (上位人数指定)</h2>
+                            </div>
+                            <div class="card-body">
+                                <p class="text-sm text-muted mb-3">
+                                    指定した人数が最高評価(A/3)になるよう、閾値を自動で引き下げます。<br>
+                                    ※ 変更後、個別設定の表に結果が反映されます。
+                                </p>
+                                <div class="form-group-inline mb-3">
+                                    <label>目標 A/3 人数:</label>
+                                    <input type="number" id="target-a-count" class="form-control" value="10" min="1"> 人
+                                </div>
+                                <div class="form-group mb-3">
+                                    <label>適用対象:</label>
+                                    <select id="auto-adjust-target" class="form-control">
+                                        <option value="all">すべてのテスト（全観点）</option>
+                                    </select>
+                                </div>
+                                <button id="auto-adjust-btn" class="btn btn-primary w-100">自動計算して適用</button>
+                                
+                                <div id="auto-adjust-result" class="mt-3 text-sm text-success text-center" style="display: none;">
+                                    適用しました。
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Subject Specific Settings -->
+                        <div class="card col-span-2">
+                            <div class="card-header flex-between">
+                                <h2>教科・テスト個別設定</h2>
+                                <button id="save-specific-btn" class="btn btn-secondary btn-sm">変更を保存</button>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive" style="max-height: 400px; border-radius: 0 0 8px 8px;">
+                                    <table class="table" id="specific-settings-table">
+                                        <thead class="sticky-header">
+                                            <tr>
+                                                <th>教科</th>
+                                                <th>テスト名</th>
+                                                <th>観点</th>
+                                                <th>満点</th>
+                                                <th style="width: 100px;">A(3)閾値</th>
+                                                <th style="width: 100px;">B(2)閾値</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <!-- 動的生成 -->
+                                            <tr><td colspan="6" class="text-center text-muted py-4">テストデータがありません</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
